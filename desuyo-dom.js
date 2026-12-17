@@ -1,73 +1,139 @@
 /**
- * DesuyoDom: Slack の DOM を監視し、テキストノードだけを安全に書き換える。
- *   - innerHTML は触らない（React のツリーを壊さない）
+ * DesuyoDom: ページの DOM を監視し、テキストノードだけを安全に書き換える。
+ *   - innerHTML は触らない（React などのツリーを壊さない）
  *   - 元の文字列は WeakMap に退避し、OFF で即座に書き戻す
+ *
+ * 「ユニット」= 文末判定・謝罪検知をまとめて行う単位
+ *   - Slack:   メッセージ本文（[data-qa="message-text"]）
+ *   - その他:  テキストを直接含むブロック要素（p, li, h1, div ...）
  */
 (function (root) {
   'use strict';
 
+  if (root.DesuyoDom) return; // 後から再注入されても監視を二重に張らない
+
   const C = root.DesuyoConverter;
 
-  // Slack のメッセージ本文。CSS クラスより安定している data-qa 属性をフックにする
-  const MESSAGE_SELECTOR = '[data-qa="message-text"]';
-
-  // この中のテキストは変換しない
-  const EXCLUDE_SELECTOR = [
-    'a',
-    'code',
-    'pre',
-    '.c-mrkdwn__code',
-    '.c-mrkdwn__pre',
-    '[data-qa="mention"]',
-    '.c-member_slug',
-    '.c-channel_entity',
-    '[contenteditable="true"]',
-    'textarea',
-    'input',
+  // 中身を一切触らない要素（入力欄・エディタ・スクリプトなど）
+  const SKIP_SELECTOR = [
+    'script', 'style', 'noscript', 'template', 'textarea', 'select', 'option',
+    'svg', 'math', 'iframe', 'canvas',
+    '[contenteditable]:not([contenteditable="false"])',
+    '[role="textbox"]',
+    '[data-desuyo-ignore]',
   ].join(',');
 
   const BLOCK_TAGS = new Set([
-    'DIV', 'P', 'LI', 'UL', 'OL', 'BLOCKQUOTE', 'PRE', 'BR', 'TABLE', 'TR', 'TD',
-    'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+    'ADDRESS', 'ARTICLE', 'ASIDE', 'BLOCKQUOTE', 'BODY', 'DD', 'DETAILS', 'DIALOG', 'DIV',
+    'DL', 'DT', 'FIELDSET', 'FIGCAPTION', 'FIGURE', 'FOOTER', 'FORM', 'H1', 'H2', 'H3',
+    'H4', 'H5', 'H6', 'HEADER', 'HR', 'LI', 'MAIN', 'NAV', 'OL', 'P', 'PRE', 'SECTION',
+    'SUMMARY', 'TABLE', 'TBODY', 'TD', 'TH', 'THEAD', 'TR', 'UL',
   ]);
+  const BLOCK_SELECTOR = [...BLOCK_TAGS].map((t) => t.toLowerCase()).join(',');
+
+  const JP_RE = /[぀-ヿ㐀-鿿]/;
+
+  const ADAPTERS = {
+    slack: {
+      unitOfElement: (el) => el.closest('[data-qa="message-text"]'),
+      stopAtBlocks: false, // メッセージ内の段落をまたいで 1 ユニット
+      skip: '',
+      noConvert: [
+        'a', 'code', 'pre', 'kbd', 'samp', 'input',
+        '.c-mrkdwn__code', '.c-mrkdwn__pre',
+        '[data-qa="mention"]', '.c-member_slug', '.c-channel_entity',
+      ].join(','),
+    },
+    generic: {
+      unitOfElement: (el) => {
+        const body = el.ownerDocument.body;
+        if (!body || !body.contains(el)) return null;
+        // サイト全体のヘッダー/フッターは除外（記事内の <header> は対象）
+        const siteChrome = el.closest('header, footer');
+        if (siteChrome && !siteChrome.closest('article, main')) return null;
+        return el.closest(BLOCK_SELECTOR) || body;
+      },
+      stopAtBlocks: true, // 入れ子のブロックはそれぞれ別ユニット
+      // 句読点のない短いテキスト（「もっと見る」「学ぶ」などの UI 文言）は変換しない
+      minLength: 8,
+      // ボタンやメニュー・ナビゲーションの文言は変えない
+      skip: ',button,[role="button"],[role="menuitem"],[role="tab"],[role="option"],label,' +
+        'nav,menu,[role="navigation"],[role="banner"],[role="contentinfo"]',
+      noConvert: 'code,pre,kbd,samp,input',
+    },
+  };
 
   const APOLOGY_ATTR = 'data-desuyo-apology';
   const DONE_ATTR = 'data-desuyo';
 
   /** Text ノード -> { original, converted } */
-  let store = new WeakMap();
-  let settings = { enabled: false, convertNe: true, apologyMode: true };
+  const store = new WeakMap();
+  let settings = { enabled: false, plainMode: true, convertNe: true, apologyMode: true };
+  let adapter = ADAPTERS.generic;
+  let skipSelector = SKIP_SELECTOR;
   let observer = null;
 
-  // ---------- 1 メッセージの処理 ----------
+  // ---------- ユニットの特定 ----------
 
-  /** メッセージ内を文書順に走査し、テキストノードと区切り（改行・画像）を列挙 */
-  function collectItems(message) {
-    const items = [];
-    const walker = document.createTreeWalker(
-      message,
-      NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT
-    );
-    let n;
-    while ((n = walker.nextNode())) {
-      if (n.nodeType === Node.TEXT_NODE) {
-        const ex = n.parentElement && n.parentElement.closest(EXCLUDE_SELECTOR);
-        const excluded = !!ex && message.contains(ex);
-        items.push({ node: n, excluded, base: baseText(n) });
-      } else if (BLOCK_TAGS.has(n.tagName)) {
-        items.push({ brk: '\n' });
-      } else if (n.tagName === 'IMG') {
-        items.push({ brk: '￼' }); // カスタム絵文字など
-      }
-    }
-    return items;
+  function unitOfElement(el) {
+    if (!el || el.nodeType !== Node.ELEMENT_NODE) return null;
+    if (el.closest(skipSelector)) return null;
+    return adapter.unitOfElement(el);
   }
 
-  /** 変換前の文字列。React が中身を差し替えていたらそれを新しい原文とみなす */
+  /** root 配下の日本語テキストを含むユニットを units に集める */
+  function scan(rootNode, units) {
+    if (rootNode.nodeType === Node.TEXT_NODE) {
+      const u = unitOfElement(rootNode.parentElement);
+      if (u) units.add(u);
+      return;
+    }
+    if (rootNode.nodeType !== Node.ELEMENT_NODE) return;
+    if (rootNode.closest(skipSelector)) return;
+    const walker = document.createTreeWalker(rootNode, NodeFilter.SHOW_TEXT);
+    let lastParent = null;
+    let n;
+    while ((n = walker.nextNode())) {
+      if (n.parentElement === lastParent || !JP_RE.test(n.nodeValue)) continue;
+      lastParent = n.parentElement;
+      const u = unitOfElement(lastParent);
+      if (u) units.add(u);
+    }
+  }
+
+  // ---------- 1 ユニットの処理 ----------
+
+  /** 変換前の文字列。サイト側が中身を差し替えていたらそれを新しい原文とみなす */
   function baseText(node) {
     const entry = store.get(node);
     if (entry && node.nodeValue === entry.converted) return entry.original;
     return node.nodeValue;
+  }
+
+  /** ユニット内を文書順に走査し、テキストノードと区切り（改行・画像など）を列挙 */
+  function collectItems(unit) {
+    const items = [];
+    const visit = (parent, noConv) => {
+      for (let n = parent.firstChild; n; n = n.nextSibling) {
+        if (n.nodeType === Node.TEXT_NODE) {
+          items.push({ node: n, excluded: noConv, base: baseText(n) });
+          continue;
+        }
+        if (n.nodeType !== Node.ELEMENT_NODE) continue;
+        const tag = n.tagName;
+        if (tag === 'BR') { items.push({ brk: '\n' }); continue; }
+        if (tag === 'IMG' || n.matches(skipSelector)) { items.push({ brk: '￼' }); continue; }
+        if (BLOCK_TAGS.has(tag)) {
+          items.push({ brk: '\n' });
+          if (adapter.stopAtBlocks) continue; // 子ブロックは別ユニットとして処理
+        }
+        visit(n, noConv || n.matches(adapter.noConvert));
+      }
+    };
+    const noConv = unit.matches(adapter.noConvert) ||
+      !!(unit.parentElement && unit.parentElement.closest(adapter.noConvert));
+    visit(unit, noConv);
+    return items;
   }
 
   function contextAfter(items, i, maxLen = 12) {
@@ -78,11 +144,16 @@
     return ctx;
   }
 
-  function processMessage(message) {
-    const items = collectItems(message);
+  function processUnit(unit) {
+    if (!unit.isConnected) return;
+    const items = collectItems(unit);
     const results = items.map((it) => (it.node ? it.base : null));
 
-    for (let i = 0; i < items.length; i++) {
+    // 短い UI 文言は対象外（文末記号があれば短くても変換する）
+    const full = items.map((it) => (it.node ? it.base : it.brk)).join('').trim();
+    const convertible = !adapter.minLength || full.length >= adapter.minLength || /[。．！!]/.test(full);
+
+    for (let i = 0; convertible && i < items.length; i++) {
       const it = items[i];
       if (!it.node || it.excluded) continue;
 
@@ -101,53 +172,62 @@
       }
     }
 
+    let changed = false;
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
       if (!it.node) continue;
       const original = baseText(it.node);
       const next = results[i];
       if (it.node.nodeValue !== next) it.node.nodeValue = next;
-      if (next !== original) store.set(it.node, { original, converted: next });
-      else store.delete(it.node);
+      if (next !== original) {
+        store.set(it.node, { original, converted: next });
+        changed = true;
+      } else {
+        store.delete(it.node);
+      }
     }
 
+    let apology = false;
     if (settings.apologyMode) {
-      const full = items.filter((it) => it.node).map((it) => baseText(it.node)).join('');
-      if (C.detectApology(full)) message.setAttribute(APOLOGY_ATTR, '');
-      else message.removeAttribute(APOLOGY_ATTR);
-    } else {
-      message.removeAttribute(APOLOGY_ATTR);
+      const full = items.filter((it) => it.node && !it.excluded).map((it) => baseText(it.node)).join('');
+      apology = C.detectApology(full);
     }
-    message.setAttribute(DONE_ATTR, '');
+    toggleAttr(unit, APOLOGY_ATTR, apology);
+    toggleAttr(unit, DONE_ATTR, changed || apology);
   }
 
-  function restoreMessage(message) {
-    const walker = document.createTreeWalker(message, NodeFilter.SHOW_TEXT);
+  function toggleAttr(el, name, on) {
+    if (on && !el.hasAttribute(name)) el.setAttribute(name, '');
+    else if (!on && el.hasAttribute(name)) el.removeAttribute(name);
+  }
+
+  function restoreUnit(unit) {
+    const walker = document.createTreeWalker(unit, NodeFilter.SHOW_TEXT);
     let n;
     while ((n = walker.nextNode())) {
       const entry = store.get(n);
       if (entry && n.nodeValue === entry.converted) n.nodeValue = entry.original;
       store.delete(n);
     }
-    message.removeAttribute(APOLOGY_ATTR);
-    message.removeAttribute(DONE_ATTR);
+    unit.removeAttribute(APOLOGY_ATTR);
+    unit.removeAttribute(DONE_ATTR);
   }
 
   // ---------- 監視 ----------
 
   function onMutations(mutations) {
-    const targets = new Set();
+    const units = new Set();
     for (const m of mutations) {
-      const el = m.target.nodeType === Node.TEXT_NODE ? m.target.parentElement : m.target;
-      const msg = el && el.closest && el.closest(MESSAGE_SELECTOR);
-      if (msg) targets.add(msg);
-      for (const added of m.addedNodes) {
-        if (added.nodeType !== Node.ELEMENT_NODE) continue;
-        if (added.matches(MESSAGE_SELECTOR)) targets.add(added);
-        added.querySelectorAll(MESSAGE_SELECTOR).forEach((x) => targets.add(x));
+      if (m.type === 'characterData') {
+        scan(m.target, units);
+        continue;
       }
+      // 子の追加・削除で文脈（次のノード）が変わるので、親のユニットも再処理
+      const u = unitOfElement(m.target);
+      if (u) units.add(u);
+      for (const added of m.addedNodes) scan(added, units);
     }
-    targets.forEach(processMessage);
+    units.forEach(processUnit);
     // 自分自身の書き換えで発生したレコードは捨てる（無限ループ防止）
     observer.takeRecords();
   }
@@ -155,7 +235,7 @@
   function startObserver() {
     if (observer) return;
     observer = new MutationObserver(onMutations);
-    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
   }
 
   function stopObserver() {
@@ -175,33 +255,48 @@
         content: "あ〜いとぅいまて〜ん！";
         display: inline-block;
         margin-left: 6px;
-        padding: 0 6px;
-        border-radius: 4px;
-        font-size: 11px;
-        font-weight: bold;
-        color: #fff;
-        background: linear-gradient(90deg, #ff6ec4, #7873f5);
+        padding: 0 8px;
+        border-radius: 8px;
+        font: 500 11px/18px "Roboto", "Noto Sans JP", sans-serif;
+        letter-spacing: .5px;
+        color: #ffffff;
+        background: #bb1614; /* M3 primary（アイコンの赤をシードにした配色） */
+        vertical-align: middle;
       }`;
     (document.head || document.documentElement).appendChild(style);
   }
 
   // ---------- 公開 API ----------
 
-  /** 設定を反映する。ON/OFF やオプション変更時に何度呼んでもよい */
+  function detectAdapter() {
+    return location.hostname === 'app.slack.com' ? 'slack' : 'generic';
+  }
+
+  /**
+   * 設定を反映する。ON/OFF やオプション変更時に何度呼んでもよい。
+   * next.adapter で 'slack' | 'generic' を明示できる（省略時は URL から判定）
+   */
   function apply(next) {
     settings = Object.assign({}, settings, next);
+    const name = settings.adapter || detectAdapter();
+    adapter = ADAPTERS[name] || ADAPTERS.generic;
+    skipSelector = SKIP_SELECTOR + adapter.skip;
     if (observer) observer.takeRecords();
 
     if (!settings.enabled) {
       stopObserver();
-      document.querySelectorAll(`[${DONE_ATTR}]`).forEach(restoreMessage);
+      document.querySelectorAll(`[${DONE_ATTR}]`).forEach(restoreUnit);
       return;
     }
+    if (!document.body) return;
     injectStyle();
-    document.querySelectorAll(MESSAGE_SELECTOR).forEach(processMessage);
+    const units = new Set();
+    document.querySelectorAll(`[${DONE_ATTR}]`).forEach((u) => units.add(u)); // 設定変更で戻るものも再処理
+    scan(document.body, units);
+    units.forEach(processUnit);
     startObserver();
     observer.takeRecords();
   }
 
-  root.DesuyoDom = { apply, MESSAGE_SELECTOR };
+  root.DesuyoDom = { apply };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
