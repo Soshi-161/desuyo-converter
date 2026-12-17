@@ -2,121 +2,592 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>ですYo! コンバーター デモ</title>
+  <link rel="stylesheet" href="md3.css">
   <style>
-    body { margin: 0; font: 15px/1.6 "Segoe UI", "Hiragino Sans", "Meiryo", sans-serif; background: #f4f4f4; color: #1d1c1d; }
-    .wrap { display: grid; grid-template-columns: 260px 1fr; min-height: 100vh; }
-    aside { background: #3f0e40; color: #fff; padding: 16px; }
-    aside h1 { font-size: 16px; margin: 0 0 16px; }
-    aside label { display: flex; gap: 8px; align-items: center; padding: 4px 0; cursor: pointer; }
-    aside button { width: 100%; margin-top: 8px; padding: 6px; border: 0; border-radius: 4px; cursor: pointer; }
-    aside .sep { border-top: 1px solid #ffffff33; margin: 14px 0; }
-    aside .hint { font-size: 12px; opacity: .7; }
-    main { background: #fff; padding: 12px 20px; }
-    .msg { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid #eee; }
-    .avatar { width: 36px; height: 36px; border-radius: 6px; background: #ccc; flex: none; }
-    .name { font-weight: bold; }
-    a { color: #1264a3; }
-    code { background: #f6f6f6; border: 1px solid #ddd; border-radius: 3px; padding: 0 3px; color: #e01e5a; font-size: 13px; }
-    pre { background: #f6f6f6; border: 1px solid #ddd; padding: 8px; margin: 4px 0; }
-    blockquote { border-left: 4px solid #ddd; margin: 4px 0; padding-left: 10px; }
-    .c-member_slug { background: #e8f5fa; color: #1264a3; border-radius: 3px; padding: 0 2px; }
-    .emoji { width: 20px; height: 20px; vertical-align: middle; }
-    .composer { margin-top: 16px; border: 1px solid #bbb; border-radius: 8px; padding: 8px; min-height: 40px; }
+    /* Slack（ライトテーマ）風の見た目。細部のUIは省略している */
+    :root {
+      --aubergine: #3f0e40;
+      --aubergine-dark: #350d36;
+      --sidebar-text: #cfc3cf;
+      --active: #1164a3;
+      --text: #1d1c1d;
+      --muted: #616061;
+      --border: #dddddd;
+      --hover: #f8f8f8;
+      --link: #1264a3;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      color: var(--text);
+      background: #fff;
+      font: 15px/1.46668 "Lato", "Helvetica Neue", "Hiragino Sans", "Noto Sans JP", "Meiryo", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .app { display: grid; grid-template-rows: 44px 1fr; height: 100vh; }
+
+    /* ---------- 上部バー ---------- */
+    .topbar { display: flex; align-items: center; justify-content: center; background: var(--aubergine-dark); }
+    .search {
+      width: min(680px, 60%);
+      height: 28px;
+      padding: 0 12px;
+      border-radius: 6px;
+      background: #ffffff33;
+      color: #ffffffcc;
+      font-size: 13px;
+      line-height: 28px;
+    }
+
+    .body { display: grid; grid-template-columns: 260px 1fr; min-height: 0; }
+
+    /* ---------- サイドバー ---------- */
+    aside { overflow-y: auto; background: var(--aubergine); color: var(--sidebar-text); }
+    .workspace {
+      display: flex;
+      align-items: center;
+      height: 49px;
+      padding: 0 16px;
+      border-bottom: 1px solid #ffffff1a;
+      color: #fff;
+      font-size: 18px;
+      font-weight: 900;
+    }
+    .workspace::after { content: "⌄"; margin: -6px 0 0 6px; font-size: 14px; }
+    .section { margin-top: 12px; }
+    .section-title { padding: 0 16px; height: 28px; line-height: 28px; font-size: 15px; }
+    .section-title::before { content: "▾"; display: inline-block; width: 18px; font-size: 12px; }
+    .channels { list-style: none; margin: 0; padding: 0; }
+    .channels button, .channels a {
+      display: flex;
+      align-items: center;
+      width: 100%;
+      height: 28px;
+      padding: 0 16px 0 18px;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .channels button:hover, .channels a:hover { background: #350d36; }
+    .channels .hash { width: 20px; opacity: .8; }
+    .channels button[aria-current="true"] { background: var(--active); color: #fff; }
+    .channels .unread { color: #fff; font-weight: 900; }
+
+    /* ---------- メイン ---------- */
+    main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+    .channel-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      height: 49px;
+      padding: 0 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    .channel-header h1 { margin: 0; font-size: 18px; font-weight: 900; }
+    .channel-header h1::after { content: "⌄"; margin-left: 4px; font-size: 13px; font-weight: 400; }
+    .channel-header .topic {
+      overflow: hidden;
+      color: var(--muted);
+      font-size: 13px;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    .messages { flex: 1; overflow-y: auto; padding-bottom: 8px; }
+    .day { position: relative; margin: 12px 0 4px; text-align: center; }
+    .day::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--border); }
+    .day span {
+      position: relative;
+      padding: 2px 14px;
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      background: #fff;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .msg { display: flex; gap: 8px; padding: 8px 20px; }
+    .msg.cont { padding-top: 2px; padding-bottom: 2px; }
+    .msg:hover { background: var(--hover); }
+    .gutter { flex: none; width: 36px; }
+    .avatar {
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 4px;
+      color: #fff;
+      font-weight: 700;
+      font-size: 15px;
+    }
+    .msg.cont .gutter { padding-top: 3px; color: var(--muted); font-size: 12px; text-align: right; visibility: hidden; }
+    .msg.cont:hover .gutter { visibility: visible; }
+    .name { font-weight: 900; }
+    .time { margin-left: 4px; color: var(--muted); font-size: 12px; }
+    .bot-tag { margin-left: 4px; padding: 0 3px; border-radius: 2px; background: #1d1c1d14; color: var(--muted); font-size: 10px; font-weight: 700; vertical-align: 1px; }
+
+    [data-qa="message-text"] { word-break: break-word; }
+    [data-qa="message-text"] a { color: var(--link); text-decoration: none; }
+    [data-qa="message-text"] a:hover { text-decoration: underline; }
+    code {
+      padding: 2px 3px 1px;
+      border: 1px solid #1d1c1d21;
+      border-radius: 3px;
+      background: #1d1c1d0a;
+      color: #e01e5a;
+      font: 12px "Monaco", "Menlo", "Consolas", monospace;
+    }
+    pre {
+      margin: 4px 0;
+      padding: 8px;
+      border: 1px solid #1d1c1d21;
+      border-radius: 4px;
+      background: #1d1c1d0a;
+      font: 12px/1.5 "Monaco", "Menlo", "Consolas", monospace;
+      white-space: pre-wrap;
+    }
+    blockquote { margin: 4px 0; padding-left: 16px; border-left: 4px solid var(--border); }
+    .c-member_slug { padding: 0 2px; border-radius: 3px; background: #1d9bd11a; color: var(--link); }
+    .emoji { width: 22px; height: 22px; vertical-align: -5px; }
+
+    .composer-wrap { padding: 0 20px 20px; }
+    .composer {
+      min-height: 80px;
+      padding: 10px 12px;
+      border: 1px solid #bbbabb;
+      border-radius: 8px;
+      outline: none;
+    }
+    .composer:empty::before { content: attr(data-placeholder); color: #868686; }
+
+    /* ---------- デモ用の表示切替パネル（Material Design 3 / md3.css） ---------- */
+    .controls {
+      position: fixed;
+      right: 24px;
+      bottom: 24px;
+      z-index: 10;
+      width: 320px;
+      padding-bottom: 16px;
+      box-shadow: var(--md-elevation-3);
+    }
+    .controls-header { display: flex; align-items: center; gap: 12px; padding: 8px 8px 4px 16px; }
+    .controls-header img { width: 32px; height: 32px; }
+    .controls-header h2 { flex: 1; }
+    .controls .md-list-item { padding: 4px 20px 4px 16px; }
+    .controls .md-divider { margin: 8px 16px; }
+    .controls .actions { display: grid; gap: 8px; padding: 8px 16px 0; }
+    .controls .actions .md-button { justify-content: flex-start; }
+    .controls .hint { padding: 12px 16px 0; color: var(--md-on-surface-variant); }
+    .controls kbd { padding: 0 4px; border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-extra-small); font: inherit; }
+    .panel-fab { position: fixed; right: 24px; bottom: 24px; z-index: 10; display: none; }
+
+    body.panel-collapsed .controls { display: none; }
+    body.panel-collapsed .panel-fab { display: inline-grid; }
+    body.clean .controls, body.clean .panel-fab { display: none; } /* スクリーンショット用 */
   </style>
 </head>
 <body>
-<div class="wrap">
-  <aside>
-    <h1>ですYo! デモ</h1>
-    <label><input type="checkbox" id="enabled" checked> 変換を有効にする</label>
-    <label><input type="checkbox" id="convertNe" checked> 「〜ですね」も変換</label>
-    <label><input type="checkbox" id="apologyMode" checked> 謝罪検知モード</label>
-    <div class="sep"></div>
-    <div class="hint">SPA の挙動をシミュレート</div>
-    <button id="add">メッセージを追加（新着）</button>
-    <button id="rerender">全メッセージを再生成（仮想スクロール）</button>
-    <button id="mutate">1件目の本文を差し替え（React 更新）</button>
-  </aside>
+<div class="app">
+  <div class="topbar"><div class="search">Yo! Inc. を検索</div></div>
 
-  <main id="channel">
-    <div class="composer" contenteditable="true">入力欄（ここは変換されません）：承知しました。</div>
-  </main>
+  <div class="body">
+    <aside>
+      <div class="workspace">Yo! Inc.</div>
+      <div class="section">
+        <div class="section-title">チャンネル</div>
+        <ul class="channels" id="channels"></ul>
+      </div>
+      <div class="section">
+        <div class="section-title">ダイレクトメッセージ</div>
+        <ul class="channels">
+          <li><a href="#"><span class="hash">●</span>佐藤 健太</a></li>
+          <li><a href="#"><span class="hash">●</span>高橋 誠</a></li>
+        </ul>
+      </div>
+    </aside>
+
+    <main>
+      <div class="channel-header">
+        <h1 id="channelName"></h1>
+        <div class="topic" id="channelTopic"></div>
+      </div>
+      <div class="messages" id="messages"></div>
+      <div class="composer-wrap">
+        <div class="composer" contenteditable="true" id="composer"></div>
+      </div>
+    </main>
+  </div>
 </div>
+
+<!-- デモ用の表示切替パネル（拡張機能のポップアップの代わり） -->
+<section class="controls md-theme md-dialog-surface md-density--2" data-desuyo-ignore aria-label="表示切替">
+  <div class="controls-header">
+    <img src="icons/icon128.png" alt="">
+    <h2 class="md-title-medium">表示切替</h2>
+    <button class="md-icon-button md-state" id="collapse" title="パネルを閉じる">
+      <svg viewBox="0 -960 960 960"><path d="m256-200-56-56 224-224-224-224 56-56 224 224 224-224 56 56-224 224 224 224-56 56-224-224-224 224Z"/></svg>
+    </button>
+  </div>
+
+  <label class="md-list-item md-state">
+    <span class="md-text md-body-large">変換を有効にする</span>
+    <span class="md-switch"><input type="checkbox" role="switch" id="enabled" checked><span class="md-track"></span><span class="md-handle"><svg class="md-check" viewBox="0 -960 960 960"><path d="M382-240 154-468l57-57 171 171 367-367 57 57-424 424Z"/></svg></span></span>
+  </label>
+  <label class="md-list-item md-state">
+    <span class="md-text md-body-large">だ・である調</span>
+    <span class="md-switch"><input type="checkbox" role="switch" id="plainMode" checked><span class="md-track"></span><span class="md-handle"><svg class="md-check" viewBox="0 -960 960 960"><path d="M382-240 154-468l57-57 171 171 367-367 57 57-424 424Z"/></svg></span></span>
+  </label>
+  <label class="md-list-item md-state">
+    <span class="md-text md-body-large">「〜ですね」も変換</span>
+    <span class="md-switch"><input type="checkbox" role="switch" id="convertNe" checked><span class="md-track"></span><span class="md-handle"><svg class="md-check" viewBox="0 -960 960 960"><path d="M382-240 154-468l57-57 171 171 367-367 57 57-424 424Z"/></svg></span></span>
+  </label>
+  <label class="md-list-item md-state">
+    <span class="md-text md-body-large">謝罪検知モード</span>
+    <span class="md-switch"><input type="checkbox" role="switch" id="apologyMode" checked><span class="md-track"></span><span class="md-handle"><svg class="md-check" viewBox="0 -960 960 960"><path d="M382-240 154-468l57-57 171 171 367-367 57 57-424 424Z"/></svg></span></span>
+  </label>
+
+  <div class="md-divider"></div>
+
+  <div class="actions">
+    <button class="md-button tonal has-icon md-state" id="play">
+      <svg viewBox="0 -960 960 960"><path id="playIcon" d="M320-200v-560l440 280-440 280Z"/></svg>
+      <span id="playLabel">会話を再生（1件ずつ投稿）</span>
+    </button>
+    <button class="md-button outlined has-icon md-state" id="rerender">
+      <svg viewBox="0 -960 960 960"><path d="M480-160q-134 0-227-93t-93-227q0-134 93-227t227-93q69 0 132 28.5T720-690v-110h80v280H520v-80h168q-32-56-87.5-88T480-720q-100 0-170 70t-70 170q0 100 70 170t170 70q77 0 139-44t87-116h84q-28 106-114 173t-196 67Z"/></svg>
+      全メッセージを再生成
+    </button>
+    <button class="md-button outlined has-icon md-state" id="mutate">
+      <svg viewBox="0 -960 960 960"><path d="M200-200h57l391-391-57-57-391 391v57Zm-80 80v-170l528-527q12-11 26.5-17t30.5-6q16 0 31 6t26 18l55 56q12 11 17.5 26t5.5 30q0 16-5.5 30.5T817-647L290-120H120Z"/></svg>
+      1件目の本文を差し替え
+    </button>
+  </div>
+
+  <p class="hint md-body-small"><kbd>H</kbd> キーまたは URL に <code>?clean</code> でパネルとボタンを完全に隠せます</p>
+</section>
+
+<button class="panel-fab md-fab-small md-theme md-state" id="expand" title="表示切替パネルを開く" data-desuyo-ignore>
+  <svg viewBox="0 -960 960 960"><path d="M440-120v-240h80v80h320v80H520v80h-80Zm-320-80v-80h240v80H120Zm160-160v-80H120v-80h160v-80h80v240h-80Zm160-80v-80h400v80H440Zm160-160v-240h80v80h160v80H680v80h-80Zm-480-80v-80h400v80H120Z"/></svg>
+</button>
 
 <script src="converter.js"></script>
 <script src="desuyo-dom.js"></script>
 <script>
-  // Slack っぽいメッセージ（本文は data-qa="message-text" に入れる）
-  const EMOJI = 'data:image/svg+xml,' + encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><text y="16" font-size="16">🙇</text></svg>');
+  // ---------------- シナリオ ----------------
+  // Slack の絵文字は <img> で描画されるので、それに合わせる
+  const emojiImg = (name, ch) => `<img class="emoji" alt=":${name}:" src="data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><text y="16" font-size="16">${ch}</text></svg>`)}">`;
+  const EMOJI = {
+    bow: emojiImg('bow', '🙇'),
+    pray: emojiImg('pray', '🙏'),
+    eyes: emojiImg('eyes', '👀'),
+    rocket: emojiImg('rocket', '🚀'),
+  };
+  const mention = (n) => `<span class="c-member_slug" data-qa="mention">@${n}</span>`;
 
-  const MESSAGES = [
-    ['田中', '承知しました。'],
-    ['佐藤', 'それで大丈夫ですよー！'],
-    ['鈴木', 'まだ確認できていません。'],
-    ['高橋', '本番環境が落ちています…'],
-    ['伊藤', 'ありがとうございます🙏'],
-    ['渡辺', `ありがとうございます <img class="emoji" src="${EMOJI}" alt=":bow:">`],
-    ['山本', '承知しました（取り急ぎ）'],
-    ['中村', 'お疲れ様です。<br>修正しました。'],
-    ['小林', '確認<b>します</b>。'],
-    ['加藤', 'こちらは対応済みですか？'],
-    ['吉田', '問題ないですよね?'],
-    ['山田', '確認しましたが、問題ないです。'],
-    ['佐々木', '一応確認しましたけど'],
-    ['山口', '詳細は <a href="#">https://example.com/desu</a> です。'],
-    ['松本', '<span class="c-member_slug" data-qa="mention">@です</span> さん、レビューお願いします。'],
-    ['井上', '<code>npm run build</code> を実行します。<pre>echo "です。"</pre>'],
-    ['木村', '<blockquote>昨日リリースしました。</blockquote>了解です！'],
-    ['林', 'ご迷惑をおかけして申し訳ありません。すぐ修正します。'],
-    ['清水', 'いい感じですね〜'],
+  const BOTS = {
+    Datadog: { color: '#632ca6', mark: '🐶' },
+    GitHub: { color: '#24292f', mark: '🐙' },
+    Airflow: { color: '#017cee', mark: '🌀' },
+  };
+
+  // [表示名, 時刻, 本文HTML]。BOTS に含まれる名前はアプリ（Bot）として表示
+  const SCENARIOS = [
+    {
+      id: 'incident-20261217-api-5xx',
+      topic: '🔥 SEV1 本番APIの5xx多発 | IC: 佐藤 | 記録: 高橋',
+      messages: [
+        ['Datadog', '15:04', '<b>[Triggered] [P1] api-gateway 5xx rate &gt; 5%</b><br>env:prod service:api-gateway ・ 現在値 12.4%'],
+        ['佐藤 健太', '15:05', `${mention('here')} 本番でAPIの5xxが急増してます。インシデントとして対応します`],
+        ['佐藤 健太', '15:05', '<a href="#">Datadog: api-gateway overview</a>'],
+        ['田中 翔', '15:05', '見ます'],
+        ['鈴木 美咲', '15:06', '自分も見ます'],
+        ['佐藤 健太', '15:07', '直近のデプロイって何かありました？'],
+        ['鈴木 美咲', '15:08', '14:52に api-server の <code>v2.14.0</code> 出してます…'],
+        ['田中 翔', '15:09', 'RDSのCPUが98%に張り付いてます<br>コネクション数も上限近いです'],
+        ['鈴木 美咲', '15:10', '差分見る限り、注文一覧のクエリ変えてるのでN+1っぽいです'],
+        ['佐藤 健太', '15:10', '一旦ロールバックしましょう。鈴木さんお願いできますか？'],
+        ['鈴木 美咲', '15:11', 'やります！'],
+        ['高橋 誠', '15:12', `${mention('channel')} 現在、本番環境で注文画面が表示されづらい事象が発生しています。原因は特定済みで、復旧作業中です。ステータスページも更新しました`],
+        ['鈴木 美咲', '15:16', 'ロールバック完了しました'],
+        ['田中 翔', '15:18', `5xx収まってきました ${EMOJI.eyes}`],
+        ['田中 翔', '15:19', 'p99も320msまで戻ってます'],
+        ['Datadog', '15:20', '<b>[Recovered] [P1] api-gateway 5xx rate &gt; 5%</b><br>env:prod service:api-gateway ・ 現在値 0.2%'],
+        ['佐藤 健太', '15:21', 'ありがとうございます。30分ほど様子見ます'],
+        ['鈴木 美咲', '15:22', `すみません、自分のPRが原因でした… ${EMOJI.bow}`],
+        ['高橋 誠', '15:24', '誰のせいとかじゃないので大丈夫です！レビューで気づけなかった仕組みの問題なので、明日ポストモーテムやりましょう'],
+      ],
+    },
+    {
+      id: 'team-frontend',
+      topic: '🚀 v5.0 リリース 12/17 18:00 | コードフリーズ中',
+      messages: [
+        ['山田 大輔', '16:02', `${mention('here')} 18時リリースに向けて最終確認お願いします！ブロッカーあればスレッドに書いてください`],
+        ['小林 葵', '16:05', 'すみません、Safariでヘッダーのレイアウト崩れてます'],
+        ['小林 葵', '16:06', '<code>:has()</code> 使ってるところっぽいです。Safari 15系だと未対応なので'],
+        ['山田 大輔', '16:06', 'マジか…'],
+        ['山田 大輔', '16:07', '15系ってまだどのくらいいるんだっけ'],
+        ['伊藤 春香', '16:09', 'GAだと全体の3%くらいですね'],
+        ['山田 大輔', '16:10', '3%は切れないな。直せそう？'],
+        ['小林 葵', '16:11', '<code>@supports</code> で分岐すればいけると思います。30分ください'],
+        ['中村 玲奈', '16:15', `あとiPhone SEでCTAボタンが画面外にはみ出してます ${EMOJI.pray}`],
+        ['小林 葵', '16:16', 'それも見ます'],
+        ['小林 葵', '16:48', '両方直しました。PR出してます <a href="#">#1284 Safari 15 と iPhone SE のレイアウト崩れを修正</a>'],
+        ['山田 大輔', '16:55', 'LGTMです！マージします'],
+        ['GitHub', '17:08', '✅ <b>deploy-staging</b> succeeded for <code>main</code> (a3f9c21)'],
+        ['伊藤 春香', '17:31', 'ステージングで確認しました。Safari・iPhone SE ともにOKです！'],
+        ['山田 大輔', '17:58', `${mention('channel')} v5.0 リリースします ${EMOJI.rocket}`],
+      ],
+    },
+    {
+      id: 'ops-db',
+      topic: '⚠️ 本番DBメンテナンス中（23:00〜24:00）',
+      messages: [
+        ['加藤 拓也', '23:00', 'これから本番DBのマイグレーション始めます。手順書はこちらです <a href="#">【手順書】orders テーブルへのカラム追加</a>'],
+        ['加藤 拓也', '23:01', '<pre>ALTER TABLE orders ADD COLUMN delivered_at timestamp;</pre>を流します'],
+        ['吉田 剛', '23:01', 'ちょっと待ってください'],
+        ['吉田 剛', '23:02', 'ordersって1億行ありますよね？そのままALTERするとテーブルロック取られます'],
+        ['加藤 拓也', '23:02', 'あっ…止めます'],
+        ['加藤 拓也', '23:03', '止めました。ロック待ちのクエリが溜まってたのでkillしてます'],
+        ['山口 優', '23:04', `APIのレイテンシ跳ねてます ${EMOJI.eyes}`],
+        ['山口 優', '23:04', 'レプリカ遅延も120秒まで伸びてる'],
+        ['吉田 剛', '23:06', '<code>pt-online-schema-change</code> 使いましょう。手順は自分が書きます'],
+        ['山口 優', '23:12', 'レイテンシ戻りました'],
+        ['加藤 拓也', '23:14', 'ご迷惑おかけしました…手順書にロックの件追記しておきます'],
+        ['吉田 剛', '23:15', 'ドンマイです。明日の深夜メンテで再チャレンジしましょう'],
+      ],
+    },
+    {
+      id: 'sec-incident-20261217',
+      topic: '🔐 機密 | AWS認証情報の漏えい対応 | 関係者以外の招待禁止',
+      messages: [
+        ['GitHub', '10:11', '⚠️ <b>Secret scanning alert</b>: AWS Access Key ID detected in <code>acme/web-frontend</code> (public)'],
+        ['松本 直樹', '10:12', `${mention('here')} 至急です。公開リポジトリにAWSのアクセスキーがコミットされてます`],
+        ['井上 健', '10:13', 'えっ、すみません自分のコミットです…'],
+        ['松本 直樹', '10:13', '謝罪は後で大丈夫です。まずキーを無効化してください。IAMユーザーは <code>ci-deploy</code> です'],
+        ['木村 亮', '10:15', '無効化しました'],
+        ['松本 直樹', '10:18', 'CloudTrail見てます。10:02に不審な <code>RunInstances</code> が出てる'],
+        ['木村 亮', '10:19', 'us-east-1 で見覚えのないEC2が32台起動してます…'],
+        ['松本 直樹', '10:20', 'マイニングですね。全部止めてください。調査用にEBSのスナップショットは残しておいてください'],
+        ['木村 亮', '10:24', '全台停止しました'],
+        ['井上 健', '10:30', '履歴からも消しました。<code>git filter-repo</code> 使ってます'],
+        ['松本 直樹', '10:31', 'それだけだと不十分です。フォークやキャッシュに残るので、ローテーションが本命です'],
+        ['林 真理子', '10:40', '経営陣への報告は私がやります。皆さん落ち着いて対応お願いします'],
+      ],
+    },
+    {
+      id: 'mobile-release',
+      topic: '📱 v3.0 リリース 12/18 | iOS 審査中 / Android 段階リリース中',
+      messages: [
+        ['清水 健二', '11:20', 'v3.0、審査リジェクトされました…'],
+        ['森 由美', '11:21', 'まじか。理由は？'],
+        ['清水 健二', '11:23', 'Guideline 4.2 です<blockquote>Your app provides a limited user experience as it is not sufficiently different from a mobile browsing experience.</blockquote>'],
+        ['森 由美', '11:24', 'え、うちのアプリ機能だらけなんだけど'],
+        ['清水 健二', '11:26', '新しく追加したキャンペーン画面がWebViewなので、そこが引っかかってるっぽいです'],
+        ['池田 翼', '11:32', 'Android側も報告です。Crashlyticsでクラッシュ率3%超えてます'],
+        ['森 由美', '11:33', '端末偏ってる？'],
+        ['池田 翼', '11:36', 'Android 15だけです。通知権限まわりの仕様変更が原因でした'],
+        ['森 由美', '11:38', 'リリース日は動かせないので、今夜中にどっちも対応しましょう'],
+        ['池田 翼', '19:48', 'Androidのホットフィックス出しました！段階リリース5%から再開してます'],
+        ['清水 健二', '21:05', `iOSも再申請しました。通ること祈ります ${EMOJI.pray}`],
+      ],
+    },
+    {
+      id: 'data-platform',
+      topic: '📊 データ基盤 | 障害時は Airflow のアラートにスレッドで返信',
+      messages: [
+        ['Airflow', '03:12', '❌ DAG <code>daily_sales_aggregation</code> failed<br>task: <code>aggregate_orders</code> ・ try 3/3'],
+        ['橋本 修', '07:40', 'おはようございます。日次の売上バッチ、3時から落ちてます'],
+        ['石川 彩', '07:45', '見ます'],
+        ['石川 彩', '07:51', 'OOMで落ちてますね。昨日のセールでデータ量が3倍になってるみたいです'],
+        ['橋本 修', '07:52', '9時の経営会議でこの数字使うんですよね…'],
+        ['前田 陸', '07:55', 'ついでに報告です。レコメンドの精度も昨日から急落してます'],
+        ['石川 彩', '07:57', 'たぶん同じ原因ですね。特徴量テーブルが更新されてないです'],
+        ['橋本 修', '07:58', 'executorのメモリ倍にして再実行します'],
+        ['前田 陸', '08:05', 'あと別件ですが、BigQueryの課金が今月もう予算の120%なんですが…'],
+        ['石川 彩', '08:07', 'すみません、それ自分です。パーティション指定なしでフルスキャンしてました'],
+        ['橋本 修', '08:41', '再実行成功しました！会議に間に合います'],
+      ],
+    },
+    {
+      id: 'desuyo-test',
+      topic: '変換ルールの確認用テストケース',
+      messages: [
+        ['田中', '10:00', '承知しました。'],
+        ['佐藤', '10:01', 'それで大丈夫ですよー！'],
+        ['鈴木', '10:02', 'まだ確認できていません。'],
+        ['高橋', '10:03', '本番環境が落ちています…'],
+        ['伊藤', '10:04', 'ありがとうございます🙏'],
+        ['渡辺', '10:05', `ありがとうございます ${EMOJI.bow}`],
+        ['山本', '10:06', '承知しました（取り急ぎ）'],
+        ['中村', '10:07', 'お疲れ様です。<br>修正しました。'],
+        ['小林', '10:08', '確認<b>します</b>。'],
+        ['加藤', '10:09', 'こちらは対応済みですか？'],
+        ['吉田', '10:10', '問題ないですよね?'],
+        ['山田', '10:11', '確認しましたが、問題ないです。'],
+        ['佐々木', '10:12', '一応確認しましたけど'],
+        ['山口', '10:13', '詳細は <a href="#">https://example.com/desu</a> です。'],
+        ['松本', '10:14', `${mention('です')} さん、レビューお願いします。`],
+        ['井上', '10:15', '<code>npm run build</code> を実行します。<pre>echo "です。"</pre>'],
+        ['木村', '10:16', '<blockquote>昨日リリースしました。</blockquote>了解です！'],
+        ['林', '10:17', 'ご迷惑をおかけして申し訳ありません。すぐ修正します。'],
+        ['清水', '10:18', 'いい感じですね〜'],
+        ['森', '10:19', 'これはバグだ。原因はキャッシュである。'],
+        ['池田', '10:20', '俺がやるよ！ マジかよ'],
+        ['橋本', '10:21', 'まだ。ただ、これは問題ではない。'],
+      ],
+    },
   ];
 
-  const NEW_MESSAGES = [
-    ['新人', 'はじめまして、よろしくお願いします！'],
-    ['部長', 'すみません、今日の会議は中止です。'],
-    ['Bot', 'デプロイが完了しました。'],
-  ];
-  let newIdx = 0;
+  // ---------------- 描画 ----------------
+  const $ = (id) => document.getElementById(id);
+  const list = $('messages');
+  const PALETTE = ['#e8912d', '#2bac76', '#1264a3', '#e01e5a', '#4a154b', '#36c5f0', '#9b5de5', '#d4693a'];
+  const colorOf = (name) => PALETTE[[...name].reduce((a, c) => a + c.codePointAt(0), 0) % PALETTE.length];
+  const minutesOf = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 
-  const channel = document.getElementById('channel');
-  const composer = channel.querySelector('.composer');
+  let current = SCENARIOS[0];
+  let playTimer = null;
 
-  function messageEl(name, html) {
+  /** Slack と同じく、同じ人の 5 分以内の連投はアイコンと名前を省略する */
+  function messageEl(messages, i) {
+    const [name, time, html] = messages[i];
+    const prev = messages[i - 1];
+    const grouped = prev && prev[0] === name && minutesOf(time) - minutesOf(prev[1]) <= 5;
+    const bot = BOTS[name];
     const el = document.createElement('div');
-    el.className = 'msg';
-    el.innerHTML = `<div class="avatar"></div><div><div class="name">${name}</div>
-      <div data-qa="message-text"><div class="p-rich_text_section">${html}</div></div></div>`;
+    const body = `<div data-qa="message-text"><div class="p-rich_text_section">${html}</div></div>`;
+    if (grouped) {
+      el.className = 'msg cont';
+      el.innerHTML = `<div class="gutter">${time}</div><div>${body}</div>`;
+    } else {
+      el.className = 'msg';
+      const avatar = bot
+        ? `<div class="avatar" style="background:${bot.color}">${bot.mark}</div>`
+        : `<div class="avatar" style="background:${colorOf(name)}">${name[0]}</div>`;
+      el.innerHTML = `
+        <div class="gutter">${avatar}</div>
+        <div><div><span class="name">${name}</span>${bot ? '<span class="bot-tag">アプリ</span>' : ''}<span class="time">${time}</span></div>${body}</div>`;
+    }
     return el;
   }
 
+  const dayDivider = () => {
+    const el = document.createElement('div');
+    el.className = 'day';
+    el.innerHTML = '<span>今日</span>';
+    return el;
+  };
+
   function renderAll() {
-    channel.querySelectorAll('.msg').forEach((m) => m.remove());
-    for (const [n, h] of MESSAGES) channel.insertBefore(messageEl(n, h), composer);
+    stopPlay();
+    list.replaceChildren(dayDivider(), ...current.messages.map((_, i) => messageEl(current.messages, i)));
+    list.scrollTop = list.scrollHeight; // Slack と同じく最新メッセージを表示
   }
 
-  renderAll();
+  function selectScenario(s) {
+    current = s;
+    try { history.replaceState(null, '', '#' + s.id); } catch (_) { /* file:// などで失敗しても続行 */ }
+    $('channelName').textContent = `# ${s.id}`;
+    $('channelTopic').textContent = s.topic;
+    $('composer').dataset.placeholder = `#${s.id} へのメッセージ`;
+    document.querySelectorAll('#channels button').forEach((b) =>
+      b.setAttribute('aria-current', String(b.dataset.id === s.id)));
+    renderAll();
+  }
 
-  // ポップアップの代わり
+  const PLAY_ICON = 'M320-200v-560l440 280-440 280Z';
+  const STOP_ICON = 'M240-240v-480h480v480H240Z';
+  function setPlayButton(playing) {
+    $('playIcon').setAttribute('d', playing ? STOP_ICON : PLAY_ICON);
+    $('playLabel').textContent = playing ? '停止' : '会話を再生（1件ずつ投稿）';
+  }
+
+  function stopPlay() {
+    clearTimeout(playTimer);
+    playTimer = null;
+    setPlayButton(false);
+  }
+
+  function play() {
+    if (playTimer) return renderAll();
+    list.replaceChildren(dayDivider());
+    setPlayButton(true);
+    let i = 0;
+    const next = () => {
+      if (i >= current.messages.length) return stopPlay();
+      list.append(messageEl(current.messages, i));
+      list.scrollTop = list.scrollHeight;
+      i++;
+      playTimer = setTimeout(next, 900);
+    };
+    next();
+  }
+
+  $('channels').append(...SCENARIOS.map((s, i) => {
+    const li = document.createElement('li');
+    li.innerHTML = `<button data-id="${s.id}" class="${i % 3 === 1 ? 'unread' : ''}"><span class="hash">#</span>${s.id}</button>`;
+    li.firstChild.onclick = () => selectScenario(s);
+    return li;
+  }));
+
+  // ---------------- 設定（拡張のポップアップの代わり） ----------------
   const settings = () => ({
-    enabled: document.getElementById('enabled').checked,
-    convertNe: document.getElementById('convertNe').checked,
-    apologyMode: document.getElementById('apologyMode').checked,
+    adapter: 'slack', // Slack 用の処理で動かす
+    enabled: $('enabled').checked,
+    plainMode: $('plainMode').checked,
+    convertNe: $('convertNe').checked,
+    apologyMode: $('apologyMode').checked,
   });
-  document.querySelectorAll('aside input').forEach((i) => i.addEventListener('change', () => DesuyoDom.apply(settings())));
-  DesuyoDom.apply(settings());
+  document.querySelectorAll('.controls input').forEach((i) =>
+    i.addEventListener('change', () => DesuyoDom.apply(settings())));
 
-  document.getElementById('add').onclick = () => {
-    const [n, h] = NEW_MESSAGES[newIdx++ % NEW_MESSAGES.length];
-    channel.insertBefore(messageEl(n, h), composer);
-  };
-  document.getElementById('rerender').onclick = renderAll;
-  document.getElementById('mutate').onclick = () => {
+  $('play').onclick = play;
+  $('rerender').onclick = renderAll;
+  $('mutate').onclick = () => {
     // React がテキストノードの中身だけ書き換えるケース
-    const t = channel.querySelector('[data-qa="message-text"] .p-rich_text_section').firstChild;
+    const t = list.querySelector('[data-qa="message-text"] .p-rich_text_section').firstChild;
+    if (!t || t.nodeType !== Node.TEXT_NODE) return;
     t.nodeValue = t.nodeValue.startsWith('承知') ? '了解いたしました。' : '承知しました。';
   };
+
+  // パネルの開閉（閉じた状態は小さな FAB になる。状態は保存）
+  const setCollapsed = (on) => {
+    document.body.classList.toggle('panel-collapsed', on);
+    try { localStorage.setItem('desuyo-demo-panel-collapsed', on ? '1' : ''); } catch (_) { /* ignore */ }
+  };
+  try { if (localStorage.getItem('desuyo-demo-panel-collapsed')) document.body.classList.add('panel-collapsed'); } catch (_) { /* ignore */ }
+  $('collapse').onclick = () => setCollapsed(true);
+  $('expand').onclick = () => setCollapsed(false);
+
+  // スクリーンショット・録画用の URL パラメータ
+  //   ?clean    … パネルと FAB を隠す（H キーでも切替）
+  //   ?off      … 変換 OFF の状態で開く（Before 画面の撮影用。Y キーで ON/OFF 切替）
+  //   ?autoplay … 開いたら会話を自動再生する
+  const params = new URLSearchParams(location.search);
+  if (params.has('clean')) document.body.classList.add('clean');
+  if (params.has('off')) $('enabled').checked = false;
+  document.addEventListener('keydown', (e) => {
+    const typing = e.target instanceof Element && e.target.closest('[contenteditable], input, textarea');
+    if (typing) return;
+    const key = e.key.toLowerCase();
+    if (key === 'h') document.body.classList.toggle('clean');
+    if (key === 'y') {
+      $('enabled').checked = !$('enabled').checked;
+      DesuyoDom.apply(settings());
+    }
+  });
+
+  selectScenario(SCENARIOS.find((s) => s.id === location.hash.slice(1)) || SCENARIOS[0]);
+  DesuyoDom.apply(settings());
+  if (params.has('autoplay')) play();
 </script>
 </body>
 </html>
