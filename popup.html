@@ -1,21 +1,130 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="ja" class="md-theme">
 <head>
   <meta charset="UTF-8">
+  <link rel="stylesheet" href="md3.css">
   <style>
-    body { width: 240px; margin: 0; padding: 12px 14px; font: 13px/1.5 system-ui, sans-serif; }
-    h1 { font-size: 15px; margin: 0 0 10px; }
-    label { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; }
-    .main { font-weight: bold; border-bottom: 1px solid #ddd; padding-bottom: 8px; margin-bottom: 4px; }
-    .note { color: #888; font-size: 11px; margin-top: 8px; }
+    /*
+     * ポップアップのウィンドウ（外枠と角丸）は Chrome が描画し、背景を透過できない。
+     * ページ側で角丸を作ると外側に四角い枠が見えてしまうので、サーフェスを端まで敷き詰め、
+     * 角丸は Chrome のポップアップ自体の形に任せる。色はダイアログ相当の surface-container-high。
+     */
+    html, body { background: var(--md-surface-container-high); }
+    body {
+      width: 360px;
+      margin: 0;
+    }
+    .sheet { border-radius: 0; overflow: hidden; }
+
+    /* Top app bar (small) */
+    .md-top-app-bar { display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 16px; }
+    .app-icon { width: 40px; height: 40px; }
+    .md-top-app-bar p { color: var(--md-on-surface-variant); }
+
+    /* メインの ON/OFF（filled card） */
+    .main-card { margin: 0 12px 8px; overflow: hidden; transition: background .25s var(--md-motion); }
+    .sheet.on .main-card { background: var(--md-primary-container); }
+    .sheet.on .main-card .md-headline,
+    .sheet.on .main-card .md-supporting { color: var(--md-on-primary-container); }
+    .main-card .md-list-item { border-radius: var(--md-shape-medium) var(--md-shape-medium) 0 0; }
+    .preview { margin: 0 12px 12px; padding: 8px 12px; border-radius: var(--md-shape-small); background: var(--md-surface); }
+    .preview .md-label-medium { display: block; color: var(--md-on-surface-variant); }
+    .preview .yo { color: var(--md-primary); font-weight: 700; }
+
+    .md-list-subheader { padding: 12px 16px 0; }
+
+    /* 全体 OFF のときは設定項目を無効表示（M3 disabled: 38%） */
+    .settings { transition: opacity .2s; }
+    .sheet:not(.on) .settings { opacity: .38; pointer-events: none; }
+
+    footer { padding: 4px 16px 16px; color: var(--md-on-surface-variant); }
   </style>
 </head>
 <body>
-  <h1>ですYo! コンバーター</h1>
-  <label class="main"><input type="checkbox" id="enabled"> 変換を有効にする</label>
-  <label><input type="checkbox" id="convertNe"> 「〜ですね」も変換</label>
-  <label><input type="checkbox" id="apologyMode"> 謝罪検知モード</label>
-  <div class="note">OFF にすると元の文章に即座に戻ります。</div>
+<div class="sheet md-dialog-surface md-density--2" id="sheet">
+  <header class="md-top-app-bar">
+    <img class="app-icon" src="icons/icon128.png" alt="">
+    <div>
+      <h1 class="md-title-medium">ですYo! コンバーター</h1>
+      <p class="md-body-small" id="statusText">停止中</p>
+    </div>
+  </header>
+
+  <div class="main-card md-card-filled">
+    <label class="md-list-item two-line md-state">
+      <span class="md-text">
+        <span class="md-headline md-title-medium">変換を有効にする</span>
+        <span class="md-supporting md-body-medium">自分の画面だけが変わります</span>
+      </span>
+      <span class="md-switch">
+        <input type="checkbox" role="switch" id="enabled">
+        <span class="md-track"></span>
+        <span class="md-handle"><svg class="md-check" viewBox="0 -960 960 960"><path d="M382-240 154-468l57-57 171 171 367-367 57 57-424 424Z"/></svg></span>
+      </span>
+    </label>
+    <div class="preview">
+      <span class="md-label-medium">プレビュー</span>
+      <span class="md-body-medium" id="preview"></span>
+    </div>
+  </div>
+
+  <div class="settings">
+    <h2 class="md-list-subheader md-title-small">このサイト</h2>
+    <label class="md-list-item two-line md-state">
+      <span class="md-text">
+        <span class="md-headline md-body-large" id="siteHost">-</span>
+        <span class="md-supporting md-body-medium" id="siteNote">このサイトで変換する</span>
+      </span>
+      <span class="md-switch">
+        <input type="checkbox" role="switch" id="siteEnabled">
+        <span class="md-track"></span>
+        <span class="md-handle"><svg class="md-check" viewBox="0 -960 960 960"><path d="M382-240 154-468l57-57 171 171 367-367 57 57-424 424Z"/></svg></span>
+      </span>
+    </label>
+
+    <div class="md-divider"></div>
+
+    <h2 class="md-list-subheader md-title-small">変換ルール</h2>
+    <label class="md-list-item two-line md-state">
+      <span class="md-text">
+        <span class="md-headline md-body-large">だ・である調</span>
+        <span class="md-supporting md-body-medium">バグだ。 → バグだYo!</span>
+      </span>
+      <span class="md-switch">
+        <input type="checkbox" role="switch" id="plainMode">
+        <span class="md-track"></span>
+        <span class="md-handle"><svg class="md-check" viewBox="0 -960 960 960"><path d="M382-240 154-468l57-57 171 171 367-367 57 57-424 424Z"/></svg></span>
+      </span>
+    </label>
+    <label class="md-list-item two-line md-state">
+      <span class="md-text">
+        <span class="md-headline md-body-large">「〜ですね」も変換</span>
+        <span class="md-supporting md-body-medium">いいですね → いいですYo!</span>
+      </span>
+      <span class="md-switch">
+        <input type="checkbox" role="switch" id="convertNe">
+        <span class="md-track"></span>
+        <span class="md-handle"><svg class="md-check" viewBox="0 -960 960 960"><path d="M382-240 154-468l57-57 171 171 367-367 57 57-424 424Z"/></svg></span>
+      </span>
+    </label>
+    <label class="md-list-item two-line md-state">
+      <span class="md-text">
+        <span class="md-headline md-body-large">謝罪検知モード</span>
+        <span class="md-supporting md-body-medium">謝罪メッセージにバッジを表示</span>
+      </span>
+      <span class="md-switch">
+        <input type="checkbox" role="switch" id="apologyMode">
+        <span class="md-track"></span>
+        <span class="md-handle"><svg class="md-check" viewBox="0 -960 960 960"><path d="M382-240 154-468l57-57 171 171 367-367 57 57-424 424Z"/></svg></span>
+      </span>
+    </label>
+  </div>
+
+  <footer class="md-body-small">OFF にすると元の文章に即座に戻ります。<span id="version"></span></footer>
+
+</div>
+
+  <script src="converter.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

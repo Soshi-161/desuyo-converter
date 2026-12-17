@@ -1,0 +1,224 @@
+/*
+ * Material Design 3 の最小実装（ビルド不要の素の CSS）
+ *   - カラーロール: アイコンの赤をシードにした M3 カラースキーム（ライト / ダーク）
+ *   - タイポグラフィ / スイッチ / リスト / カード / ボタン / FAB / 状態レイヤー
+ *   参考: https://m3.material.io/
+ */
+
+/* ---------- カラーロール ---------- */
+.md-theme {
+  --md-primary: #bb1614;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #ffdad5;
+  --md-on-primary-container: #410001;
+  --md-secondary: #775651;
+  --md-secondary-container: #ffdad5;
+  --md-on-secondary-container: #2c1512;
+  --md-surface: #fff8f6;
+  --md-surface-container-low: #fff0ee;
+  --md-surface-container: #fceae7;
+  --md-surface-container-high: #f6e4e1;
+  --md-surface-container-highest: #f1dedc;
+  --md-on-surface: #231918;
+  --md-on-surface-variant: #534341;
+  --md-outline: #857371;
+  --md-outline-variant: #d8c2be;
+  --md-shadow: #000000;
+
+  --md-font: "Roboto", "Noto Sans JP", "Hiragino Sans", "Segoe UI", system-ui, sans-serif;
+  --md-elevation-1: 0 1px 2px rgb(0 0 0 / 30%), 0 1px 3px 1px rgb(0 0 0 / 15%);
+  --md-elevation-3: 0 1px 3px rgb(0 0 0 / 30%), 0 4px 8px 3px rgb(0 0 0 / 15%);
+  --md-motion: cubic-bezier(.2, 0, 0, 1); /* standard easing */
+
+  /* シェイプスケール（角丸） */
+  --md-shape-extra-small: 4px;
+  --md-shape-small: 8px;
+  --md-shape-medium: 12px;
+  --md-shape-large: 16px;
+  --md-shape-extra-large: 28px;
+  --md-shape-full: 9999px;
+
+  color: var(--md-on-surface);
+  font-family: var(--md-font);
+}
+
+@media (prefers-color-scheme: dark) {
+  .md-theme {
+    --md-primary: #ffb4a9;
+    --md-on-primary: #690002;
+    --md-primary-container: #930005;
+    --md-on-primary-container: #ffdad5;
+    --md-secondary: #e7bdb6;
+    --md-secondary-container: #5d3f3b;
+    --md-on-secondary-container: #ffdad5;
+    --md-surface: #1a1110;
+    --md-surface-container-low: #231918;
+    --md-surface-container: #271d1c;
+    --md-surface-container-high: #322826;
+    --md-surface-container-highest: #3d3231;
+    --md-on-surface: #f1dedc;
+    --md-on-surface-variant: #d8c2be;
+    --md-outline: #a08c89;
+    --md-outline-variant: #534341;
+  }
+}
+
+/* M3 のサイズ指定（リスト項目 56/72dp など）はパディング込みの高さ */
+.md-theme, .md-theme *, .md-theme *::before, .md-theme *::after { box-sizing: border-box; }
+
+/* ---------- タイポグラフィ ---------- */
+.md-title-large   { font-size: 22px; line-height: 28px; font-weight: 400; }
+.md-title-medium  { font-size: 16px; line-height: 24px; font-weight: 500; letter-spacing: .15px; }
+.md-title-small   { font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: .1px; }
+.md-body-large    { font-size: 16px; line-height: 24px; letter-spacing: .5px; }
+.md-body-medium   { font-size: 14px; line-height: 20px; letter-spacing: .25px; }
+.md-body-small    { font-size: 12px; line-height: 16px; letter-spacing: .4px; }
+.md-label-large   { font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: .1px; }
+.md-label-medium  { font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: .5px; }
+.md-title-large, .md-title-medium, .md-title-small, .md-body-large, .md-body-medium,
+.md-body-small, .md-label-large, .md-label-medium { margin: 0; }
+
+/* ---------- 密度（density）: -2 = 各コンポーネントの高さを 8dp 詰める ---------- */
+.md-density--2 .md-list-item { min-height: 48px; }
+.md-density--2 .md-list-item.two-line { min-height: 64px; }
+.md-density--2 .md-top-app-bar { height: 56px; }
+
+/* ---------- サーフェス（ダイアログ相当: extra-large の角丸） ---------- */
+.md-dialog-surface { border-radius: var(--md-shape-extra-large); background: var(--md-surface-container-high); }
+
+/* ---------- 状態レイヤー（hover / pressed） ---------- */
+.md-state { position: relative; isolation: isolate; }
+.md-state::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0;
+  transition: opacity .15s linear;
+  pointer-events: none;
+}
+.md-state:hover::after { opacity: .08; }
+.md-state:active::after { opacity: .10; }
+
+/* ---------- カード ---------- */
+.md-card-filled   { border-radius: var(--md-shape-medium); background: var(--md-surface-container-highest); }
+.md-card-elevated { border-radius: var(--md-shape-medium); background: var(--md-surface-container-low); box-shadow: var(--md-elevation-1); }
+
+/* ---------- リスト ---------- */
+.md-list-subheader { padding: 16px 16px 4px; color: var(--md-primary); }
+.md-list-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  padding: 8px 24px 8px 16px;
+  cursor: pointer;
+}
+.md-list-item.two-line { min-height: 72px; }
+.md-list-item .md-supporting { display: block; color: var(--md-on-surface-variant); }
+.md-list-item .md-headline { display: block; color: var(--md-on-surface); }
+.md-list-item .md-text { flex: 1; min-width: 0; }
+.md-divider { height: 1px; margin: 0 16px; background: var(--md-outline-variant); }
+
+/* ---------- スイッチ ---------- */
+/* <span class="md-switch"><input type="checkbox" role="switch"><span class="md-track"></span>
+   <span class="md-handle"><svg class="md-check">...</svg></span></span> */
+.md-switch { position: relative; display: inline-block; flex: none; width: 52px; height: 32px; }
+.md-switch input { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.md-switch .md-track {
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--md-outline);
+  border-radius: var(--md-shape-full);
+  background: var(--md-surface-container-highest);
+  transition: background .2s var(--md-motion), border-color .2s var(--md-motion);
+}
+.md-switch .md-handle {
+  position: absolute;
+  top: 50%;
+  left: 16px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--md-outline);
+  transform: translate(-50%, -50%);
+  transition: left .25s var(--md-motion), width .25s var(--md-motion), height .25s var(--md-motion), background .2s;
+}
+/* 状態レイヤー（ハンドルの周囲 40px） */
+.md-switch .md-handle::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--md-on-surface);
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  transition: opacity .15s;
+}
+.md-switch:hover .md-handle::before { opacity: .08; }
+.md-switch input:active ~ .md-handle::before { opacity: .10; }
+.md-switch .md-check { width: 16px; height: 16px; fill: var(--md-on-primary-container); opacity: 0; transition: opacity .15s; }
+
+.md-switch input:checked ~ .md-track { border-color: var(--md-primary); background: var(--md-primary); }
+.md-switch input:checked ~ .md-handle { left: 36px; width: 24px; height: 24px; background: var(--md-on-primary); }
+.md-switch input:checked ~ .md-handle::before { background: var(--md-primary); }
+.md-switch input:checked ~ .md-handle .md-check { opacity: 1; }
+.md-switch input:active ~ .md-handle { width: 28px; height: 28px; }
+.md-switch input:focus-visible ~ .md-track { outline: 3px solid var(--md-secondary); outline-offset: 2px; }
+.md-switch input:disabled { cursor: default; }
+.md-switch input:disabled ~ .md-track,
+.md-switch input:disabled ~ .md-handle { opacity: .38; }
+.md-switch input:disabled ~ .md-handle::before { display: none; }
+
+/* ---------- ボタン ---------- */
+.md-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: var(--md-shape-full);
+  font: 500 14px/20px var(--md-font);
+  letter-spacing: .1px;
+  cursor: pointer;
+}
+.md-button svg { width: 18px; height: 18px; fill: currentColor; }
+.md-button.has-icon { padding-left: 16px; }
+.md-button.outlined { border: 1px solid var(--md-outline); background: none; color: var(--md-primary); }
+.md-button.tonal { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
+
+.md-icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--md-on-surface-variant);
+  cursor: pointer;
+}
+.md-icon-button svg { width: 24px; height: 24px; fill: currentColor; }
+
+.md-fab-small {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: var(--md-shape-medium);
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  box-shadow: var(--md-elevation-3);
+  cursor: pointer;
+}
+.md-fab-small svg { width: 24px; height: 24px; fill: currentColor; }
