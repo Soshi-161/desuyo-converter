@@ -1,0 +1,3 @@
+# 改行コードを LF に統一（Windows でも LF のままコミットする）
+* text=auto eol=lf
+*.png binary

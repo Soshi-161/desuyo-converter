@@ -1,0 +1,28 @@
+# 説明動画の素材・プロンプト（リポジトリでは公開しない）
+promo/
+
+# 拡張機能のパッケージと署名鍵（.pem は流出すると拡張機能 ID を乗っ取られるので絶対に公開しない）
+*.crx
+*.pem
+*.zip
+dist/
+
+# Node.js（将来ツールを導入した場合）
+node_modules/
+npm-debug.log*
+coverage/
+
+# 秘密情報
+.env
+.env.*
+
+# Claude Code のローカル設定
+.claude/settings.local.json
+
+# OS / エディタ
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
