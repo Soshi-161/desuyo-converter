@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "ですYo! コンバーター",
+  "name": "ですYo! 変換",
   "version": "0.1.0",
   "description": "Webページのメッセージや文章の語尾を、自分の画面上だけ「Yo!」に変換します。",
   "permissions": [
@@ -16,7 +16,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "ですYo! コンバーター",
+    "default_title": "ですYo! 変換",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",
