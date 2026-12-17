@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "ですYo! コンバーター",
+  "version": "0.1.0",
+  "description": "Web版Slackのメッセージ語尾を、自分の画面上だけ「Yo!」に変換します。",
+  "permissions": ["storage"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "ですYo! コンバーター"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://app.slack.com/*"],
+      "js": ["converter.js", "desuyo-dom.js", "content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

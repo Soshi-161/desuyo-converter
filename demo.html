@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>ですYo! コンバーター デモ</title>
+  <style>
+    body { margin: 0; font: 15px/1.6 "Segoe UI", "Hiragino Sans", "Meiryo", sans-serif; background: #f4f4f4; color: #1d1c1d; }
+    .wrap { display: grid; grid-template-columns: 260px 1fr; min-height: 100vh; }
+    aside { background: #3f0e40; color: #fff; padding: 16px; }
+    aside h1 { font-size: 16px; margin: 0 0 16px; }
+    aside label { display: flex; gap: 8px; align-items: center; padding: 4px 0; cursor: pointer; }
+    aside button { width: 100%; margin-top: 8px; padding: 6px; border: 0; border-radius: 4px; cursor: pointer; }
+    aside .sep { border-top: 1px solid #ffffff33; margin: 14px 0; }
+    aside .hint { font-size: 12px; opacity: .7; }
+    main { background: #fff; padding: 12px 20px; }
+    .msg { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid #eee; }
+    .avatar { width: 36px; height: 36px; border-radius: 6px; background: #ccc; flex: none; }
+    .name { font-weight: bold; }
+    a { color: #1264a3; }
+    code { background: #f6f6f6; border: 1px solid #ddd; border-radius: 3px; padding: 0 3px; color: #e01e5a; font-size: 13px; }
+    pre { background: #f6f6f6; border: 1px solid #ddd; padding: 8px; margin: 4px 0; }
+    blockquote { border-left: 4px solid #ddd; margin: 4px 0; padding-left: 10px; }
+    .c-member_slug { background: #e8f5fa; color: #1264a3; border-radius: 3px; padding: 0 2px; }
+    .emoji { width: 20px; height: 20px; vertical-align: middle; }
+    .composer { margin-top: 16px; border: 1px solid #bbb; border-radius: 8px; padding: 8px; min-height: 40px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <aside>
+    <h1>ですYo! デモ</h1>
+    <label><input type="checkbox" id="enabled" checked> 変換を有効にする</label>
+    <label><input type="checkbox" id="convertNe" checked> 「〜ですね」も変換</label>
+    <label><input type="checkbox" id="apologyMode" checked> 謝罪検知モード</label>
+    <div class="sep"></div>
+    <div class="hint">SPA の挙動をシミュレート</div>
+    <button id="add">メッセージを追加（新着）</button>
+    <button id="rerender">全メッセージを再生成（仮想スクロール）</button>
+    <button id="mutate">1件目の本文を差し替え（React 更新）</button>
+  </aside>
+
+  <main id="channel">
+    <div class="composer" contenteditable="true">入力欄（ここは変換されません）：承知しました。</div>
+  </main>
+</div>
+
+<script src="converter.js"></script>
+<script src="desuyo-dom.js"></script>
+<script>
+  // Slack っぽいメッセージ（本文は data-qa="message-text" に入れる）
+  const EMOJI = 'data:image/svg+xml,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><text y="16" font-size="16">🙇</text></svg>');
+
+  const MESSAGES = [
+    ['田中', '承知しました。'],
+    ['佐藤', 'それで大丈夫ですよー！'],
+    ['鈴木', 'まだ確認できていません。'],
+    ['高橋', '本番環境が落ちています…'],
+    ['伊藤', 'ありがとうございます🙏'],
+    ['渡辺', `ありがとうございます <img class="emoji" src="${EMOJI}" alt=":bow:">`],
+    ['山本', '承知しました（取り急ぎ）'],
+    ['中村', 'お疲れ様です。<br>修正しました。'],
+    ['小林', '確認<b>します</b>。'],
+    ['加藤', 'こちらは対応済みですか？'],
+    ['吉田', '問題ないですよね?'],
+    ['山田', '確認しましたが、問題ないです。'],
+    ['佐々木', '一応確認しましたけど'],
+    ['山口', '詳細は <a href="#">https://example.com/desu</a> です。'],
+    ['松本', '<span class="c-member_slug" data-qa="mention">@です</span> さん、レビューお願いします。'],
+    ['井上', '<code>npm run build</code> を実行します。<pre>echo "です。"</pre>'],
+    ['木村', '<blockquote>昨日リリースしました。</blockquote>了解です！'],
+    ['林', 'ご迷惑をおかけして申し訳ありません。すぐ修正します。'],
+    ['清水', 'いい感じですね〜'],
+  ];
+
+  const NEW_MESSAGES = [
+    ['新人', 'はじめまして、よろしくお願いします！'],
+    ['部長', 'すみません、今日の会議は中止です。'],
+    ['Bot', 'デプロイが完了しました。'],
+  ];
+  let newIdx = 0;
+
+  const channel = document.getElementById('channel');
+  const composer = channel.querySelector('.composer');
+
+  function messageEl(name, html) {
+    const el = document.createElement('div');
+    el.className = 'msg';
+    el.innerHTML = `<div class="avatar"></div><div><div class="name">${name}</div>
+      <div data-qa="message-text"><div class="p-rich_text_section">${html}</div></div></div>`;
+    return el;
+  }
+
+  function renderAll() {
+    channel.querySelectorAll('.msg').forEach((m) => m.remove());
+    for (const [n, h] of MESSAGES) channel.insertBefore(messageEl(n, h), composer);
+  }
+
+  renderAll();
+
+  // ポップアップの代わり
+  const settings = () => ({
+    enabled: document.getElementById('enabled').checked,
+    convertNe: document.getElementById('convertNe').checked,
+    apologyMode: document.getElementById('apologyMode').checked,
+  });
+  document.querySelectorAll('aside input').forEach((i) => i.addEventListener('change', () => DesuyoDom.apply(settings())));
+  DesuyoDom.apply(settings());
+
+  document.getElementById('add').onclick = () => {
+    const [n, h] = NEW_MESSAGES[newIdx++ % NEW_MESSAGES.length];
+    channel.insertBefore(messageEl(n, h), composer);
+  };
+  document.getElementById('rerender').onclick = renderAll;
+  document.getElementById('mutate').onclick = () => {
+    // React がテキストノードの中身だけ書き換えるケース
+    const t = channel.querySelector('[data-qa="message-text"] .p-rich_text_section').firstChild;
+    t.nodeValue = t.nodeValue.startsWith('承知') ? '了解いたしました。' : '承知しました。';
+  };
+</script>
+</body>
+</html>
